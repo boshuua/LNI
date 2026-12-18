@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UAC // CORTEX-93 [LOCAL AI]</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="crt-overlay" aria-hidden="true"></div>
+
+  <header>
+    <div class="brand">
+      <div id="statusDot" class="doom-face" title="Cortex Status">
+        <!-- 16x16 Pixel Cyber-Skull / Marine Visor -->
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
+          <rect x="3" y="1" width="10" height="2" fill="#7c756c" />
+          <rect x="2" y="3" width="12" height="8" fill="#9a9186" />
+          <rect x="3" y="11" width="10" height="3" fill="#7c756c" />
+          <rect x="4" y="13" width="2" height="2" fill="#d9cfc1" />
+          <rect x="7" y="13" width="2" height="2" fill="#d9cfc1" />
+          <rect x="10" y="13" width="2" height="2" fill="#d9cfc1" />
+          <!-- Visor / Eyes -->
+          <rect x="3" y="5" width="4" height="3" fill="#120909" />
+          <rect x="9" y="5" width="4" height="3" fill="#120909" />
+          <rect class="eye" x="4" y="6" width="2" height="1" fill="#39ff14" />
+          <rect class="eye" x="10" y="6" width="2" height="1" fill="#39ff14" />
+          <!-- Nose & Rivets -->
+          <rect x="7" y="9" width="2" height="2" fill="#120909" />
+          <rect x="2" y="3" width="1" height="1" fill="#d9cfc1" />
+          <rect x="13" y="3" width="1" height="1" fill="#d9cfc1" />
+        </svg>
+      </div>
+      <div>
+        <h1>UAC // CORTEX-93</h1>
+        <div class="sub-tag">LOCAL NEURAL INTERFACE v6.66</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input id="chatModel" type="text" value="qwen2.5-coder:7b" title="Chat model" style="width: 170px;" />
+      <input id="embedModel" type="text" value="nomic-embed-text" title="Embedding model" style="width: 165px;" />
+      <select id="ctxSize" title="Context window (num_ctx)">
+        <option value="8192">8K MEM</option>
+        <option value="16384" selected>16K MEM</option>
+      </select>
+      <label class="file-btn secondary">
+        + FOLDER
+        <input id="folderInput" type="file" webkitdirectory multiple />
+      </label>
+      <label class="file-btn secondary">
+        + FILES
+        <input id="filesInput" type="file" multiple />
+      </label>
+      <button id="demoBtn" class="hell-btn">LOAD WAD</button>
+      <button id="clearBrainBtn" class="secondary">WIPE</button>
+    </div>
+  </header>
+
+  <!-- Classic DOOM Status Bar -->
+  <div class="gauge-bar">
+    <div class="stat-box">
+      <span class="stat-label">MEM AMMO</span>
+      <strong id="gaugeLabel" class="stat-val">0 / 16,384</strong>
+    </div>
+    <div class="gauge-track">
+      <div id="segSys" class="seg seg-sys" style="width: 1%;"></div>
+      <div id="segPin" class="seg seg-pin" style="width: 0%;"></div>
+      <div id="segRag" class="seg seg-rag" style="width: 0%;"></div>
+      <div id="segHist" class="seg seg-hist" style="width: 0%;"></div>
+    </div>
+    <div class="gauge-legend">
+      <span><i class="swatch" style="background:var(--crimson)"></i>SYS</span>
+      <span><i class="swatch" style="background:var(--gold)"></i>LOCKED</span>
+      <span><i class="swatch" style="background:var(--toxic)"></i>ACTIVE</span>
+      <span><i class="swatch" style="background:var(--amber)"></i>LOG</span>
+    </div>
+  </div>
+
+  <main>
+    <section class="brain-pane">
+      <div id="graphContainer"></div>
+
+      <div id="hudStatus" class="hud hud-status">
+        &gt; PRESS [LOAD WAD] OR MOUNT A DIRECTORY TO SPAWN NEURONS_
+      </div>
+
+      <div id="inspector" class="hud inspector">
+        <div class="inspector-head">
+          <div>
+            <div id="inspTitle" class="inspector-title"></div>
+            <div id="inspMeta" class="inspector-meta"></div>
+          </div>
+          <button id="closeInsp" class="danger" style="padding:3px 7px;">X</button>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button id="pinBtn" class="secondary" style="flex:1;">LOCK IN MEM</button>
+          <button id="muteBtn" class="secondary" style="flex:1;">PURGE NODE</button>
+        </div>
+        <div id="inspCode" class="inspector-code"></div>
+      </div>
+
+      <div class="hud hud-bottom">
+        <div class="slider-group">
+          <label>SYNAPSE LINK <span id="threshVal">0.58</span></label>
+          <input id="threshSlider" type="range" min="0.35" max="0.85" step="0.02" value="0.58" />
+        </div>
+        <div class="slider-group">
+          <label>TARGET LOCKS <span id="topKVal">5</span></label>
+          <input id="topKSlider" type="range" min="1" max="12" step="1" value="5" />
+        </div>
+        <button id="recenterBtn" class="secondary">RECENTER</button>
+      </div>
+    </section>
+
+    <aside class="chat-pane">
+      <div class="active-tray">
+        <div class="tray-title">
+          <span>&gt; LOCKED TARGETS (CONTEXT)</span>
+          <span id="activeCount" class="blink-val">0 FIRING</span>
+        </div>
+        <div id="activeChips" class="chips">
+          <span class="empty-hint">NO NEURONS TARGETED. FIRE A QUERY.</span>
+        </div>
+      </div>
+
+      <div id="messages" class="messages">
+        <div class="msg ai">UAC NEURAL CORE ONLINE.
+LOAD A DIRECTORY OR HIT [LOAD WAD] TO MAP VECTORS INTO 3D SPACE.
+CLICK ANY POLYHEDRON TO INSPECT, LOCK, OR PURGE FROM MEMORY.</div>
+      </div>
+
+      <div class="composer">
+        <textarea id="promptInput" rows="3" placeholder="> ENTER COMMAND OR QUERY... (ENTER TO FIRE)"></textarea>
+        <div class="composer-actions">
+          <button id="clearChatBtn" class="secondary">CLR LOG</button>
+          <div style="display:flex; gap:6px;">
+            <button id="stopBtn" class="danger" disabled>ABORT</button>
+            <button id="sendBtn" class="hell-btn">FIRE</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
