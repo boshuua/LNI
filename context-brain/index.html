@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UAC // CORTEX-93 [LOCAL AI]</title>
+  <link rel="icon" type="image/x-icon" href="/src/assets/icon.ico" />
+  <link rel="shortcut icon" type="image/x-icon" href="/src/assets/icon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
@@ -11,27 +13,33 @@
 <body>
   <div class="crt-overlay" aria-hidden="true"></div>
 
+  <div id="authOverlay" class="auth-overlay">
+    <form id="authForm" class="auth-box" autocomplete="on">
+      <div class="auth-header">UAC // SECURITY CLEARANCE</div>
+      <div class="auth-sub">RESTRICTED NEURAL TERMINAL — AUTHORIZED PERSONNEL ONLY</div>
+
+      <label class="auth-field">
+        <span>OPERATOR ID</span>
+        <input id="authUser" name="username" type="text" autocomplete="username" required />
+      </label>
+
+      <label class="auth-field">
+        <span>PASSCODE</span>
+        <input id="authPass" name="password" type="password" autocomplete="current-password" required />
+      </label>
+
+      <div id="authError" class="auth-error"></div>
+
+      <button id="authSubmit" type="submit" class="hell-btn auth-submit">
+        AUTHENTICATE
+      </button>
+    </form>
+  </div>
+
   <header>
     <div class="brand">
       <div id="statusDot" class="doom-face" title="Cortex Status">
-        <!-- 16x16 Pixel Cyber-Skull / Marine Visor -->
-        <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
-          <rect x="3" y="1" width="10" height="2" fill="#7c756c" />
-          <rect x="2" y="3" width="12" height="8" fill="#9a9186" />
-          <rect x="3" y="11" width="10" height="3" fill="#7c756c" />
-          <rect x="4" y="13" width="2" height="2" fill="#d9cfc1" />
-          <rect x="7" y="13" width="2" height="2" fill="#d9cfc1" />
-          <rect x="10" y="13" width="2" height="2" fill="#d9cfc1" />
-          <!-- Visor / Eyes -->
-          <rect x="3" y="5" width="4" height="3" fill="#120909" />
-          <rect x="9" y="5" width="4" height="3" fill="#120909" />
-          <rect class="eye" x="4" y="6" width="2" height="1" fill="#39ff14" />
-          <rect class="eye" x="10" y="6" width="2" height="1" fill="#39ff14" />
-          <!-- Nose & Rivets -->
-          <rect x="7" y="9" width="2" height="2" fill="#120909" />
-          <rect x="2" y="3" width="1" height="1" fill="#d9cfc1" />
-          <rect x="13" y="3" width="1" height="1" fill="#d9cfc1" />
-        </svg>
+        <img src="/src/assets/icon.ico" alt="UAC Cortex Status" />
       </div>
       <div>
         <h1>UAC // CORTEX-93</h1>
@@ -56,10 +64,10 @@
       </label>
       <button id="demoBtn" class="hell-btn">LOAD WAD</button>
       <button id="clearBrainBtn" class="secondary">WIPE</button>
+      <button id="logoutBtn" class="danger" style="display: none;">LOGOUT</button>
     </div>
   </header>
 
-  <!-- Classic DOOM Status Bar -->
   <div class="gauge-bar">
     <div class="stat-box">
       <span class="stat-label">MEM AMMO</span>
@@ -79,7 +87,7 @@
     </div>
   </div>
 
-  <main>
+  <main id="mainLayout">
     <section class="brain-pane">
       <div id="graphContainer"></div>
 
@@ -114,6 +122,14 @@
         <button id="recenterBtn" class="secondary">RECENTER</button>
       </div>
     </section>
+
+    <div
+      id="paneResizer"
+      class="pane-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      title="Drag to resize chat (double-click to toggle wide view)"
+    ></div>
 
     <aside class="chat-pane">
       <div class="active-tray">

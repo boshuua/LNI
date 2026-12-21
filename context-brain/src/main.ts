@@ -1,5 +1,6 @@
 import "./style.css";
 import ForceGraph3D from "3d-force-graph";
+import { initAuth } from "./auth";
 import { chunkText, cosineSimilarity, embedText, streamChat } from "./ollama";
 import type {
   BrainLink,
@@ -24,6 +25,12 @@ const BINARY_EXTS = new Set([
 ]);
 const PALETTE = ["#c92a2a", "#e67700", "#8d99ae", "#a61e4d", "#d9480f", "#748ffc", "#a98467"];
 
+const STORAGE_WIDTH_KEY = "cortex93_chat_width";
+const DEFAULT_CHAT_WIDTH = 440;
+const MIN_CHAT_WIDTH = 300;
+const MIN_BRAIN_WIDTH = 220;
+const RESIZER_WIDTH = 10;
+
 function getEl<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
   if (!el) throw new Error(`Missing required element: #${id}`);
@@ -31,6 +38,8 @@ function getEl<T extends HTMLElement>(id: string): T {
 }
 
 // DOM elements
+const mainLayout = getEl<HTMLElement>("mainLayout");
+const paneResizer = getEl<HTMLDivElement>("paneResizer");
 const statusDot = getEl<HTMLDivElement>("statusDot");
 const chatModelInput = getEl<HTMLInputElement>("chatModel");
 const embedModelInput = getEl<HTMLInputElement>("embedModel");
@@ -66,11 +75,90 @@ const clearChatBtn = getEl<HTMLButtonElement>("clearChatBtn");
 const stopBtn = getEl<HTMLButtonElement>("stopBtn");
 const sendBtn = getEl<HTMLButtonElement>("sendBtn");
 
+// Initialize login gate
+initAuth();
+
+// Resizable chat panel logic
+let isDraggingResizer = false;
+let currentChatWidth = DEFAULT_CHAT_WIDTH;
+
+function clampChatWidth(width: number): number {
+  const maxChat = Math.max(
+    MIN_CHAT_WIDTH,
+    window.innerWidth - MIN_BRAIN_WIDTH - RESIZER_WIDTH,
+  );
+  return Math.min(Math.max(Math.round(width), MIN_CHAT_WIDTH), maxChat);
+}
+
+function setChatWidth(width: number, persist = true): number {
+  const clamped = clampChatWidth(width);
+  mainLayout.style.setProperty("--chat-width", `${clamped}px`);
+  if (persist) {
+    try {
+      localStorage.setItem(STORAGE_WIDTH_KEY, String(clamped));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return clamped;
+}
+
+try {
+  const saved = Number(localStorage.getItem(STORAGE_WIDTH_KEY));
+  currentChatWidth = setChatWidth(
+    Number.isFinite(saved) && saved >= MIN_CHAT_WIDTH ? saved : DEFAULT_CHAT_WIDTH,
+    false,
+  );
+} catch {
+  currentChatWidth = setChatWidth(DEFAULT_CHAT_WIDTH, false);
+}
+
+paneResizer.addEventListener("pointerdown", (e: PointerEvent) => {
+  if (e.button !== 0) return;
+  isDraggingResizer = true;
+  paneResizer.setPointerCapture(e.pointerId);
+  paneResizer.classList.add("dragging");
+  document.body.classList.add("resizing");
+  e.preventDefault();
+});
+
+paneResizer.addEventListener("pointermove", (e: PointerEvent) => {
+  if (!isDraggingResizer) return;
+  const desiredWidth = window.innerWidth - e.clientX - RESIZER_WIDTH / 2;
+  currentChatWidth = setChatWidth(desiredWidth, false);
+});
+
+function stopResizing(e: PointerEvent): void {
+  if (!isDraggingResizer) return;
+  isDraggingResizer = false;
+  if (paneResizer.hasPointerCapture(e.pointerId)) {
+    paneResizer.releasePointerCapture(e.pointerId);
+  }
+  paneResizer.classList.remove("dragging");
+  document.body.classList.remove("resizing");
+  setChatWidth(currentChatWidth, true);
+}
+
+paneResizer.addEventListener("pointerup", stopResizing);
+paneResizer.addEventListener("pointercancel", stopResizing);
+
+paneResizer.addEventListener("dblclick", () => {
+  const target =
+    currentChatWidth <= DEFAULT_CHAT_WIDTH + 40
+      ? Math.round(window.innerWidth * 0.6)
+      : DEFAULT_CHAT_WIDTH;
+  currentChatWidth = setChatWidth(target, true);
+});
+
+window.addEventListener("resize", () => {
+  currentChatWidth = setChatWidth(currentChatWidth, false);
+});
+
 // Application state
 const cortexNode: CortexNode = {
   id: "__CORTEX__",
   type: "cortex",
-  label: "AI CORTEX",
+  label: "UAC CORTEX CORE",
   tokens: 0,
   fx: 0,
   fy: 0,
@@ -107,13 +195,13 @@ function colorForGroup(group: string): string {
   return PALETTE[Math.abs(hash) % PALETTE.length];
 }
 
-// 3D Force Graph setup
+// 3D Force Graph setup (DOOM low-poly style)
 const graph = new ForceGraph3D(graphContainer)
   .backgroundColor("#090505")
   .showNavInfo(false)
   .width(graphContainer.clientWidth)
   .height(graphContainer.clientHeight)
-  .nodeResolution(4) // Low-poly 90s faceted octahedrons instead of smooth spheres
+  .nodeResolution(4)
   .nodeLabel((raw) => {
     const n = raw as BrainNode;
     if (n.type === "cortex") return "<b>UAC CORTEX CORE</b><br/>ACTIVE WORKING MEMORY";
@@ -203,20 +291,20 @@ function openInspector(node: MemoryNode): void {
   inspector.classList.add("open");
   inspTitle.textContent = node.label;
   inspMeta.textContent =
-    `~${node.tokens} tokens` +
-    (node.score ? ` · ${Math.round(node.score * 100)}% match to last prompt` : "");
+    `~${node.tokens} TOKENS` +
+    (node.score ? ` · ${Math.round(node.score * 100)}% LOCK` : "");
   inspCode.textContent = node.content;
-  pinBtn.textContent = node.pinned ? "Unpin" : "Pin to Context";
-  muteBtn.textContent = node.muted ? "Restore Node" : "Evict / Mute";
+  pinBtn.textContent = node.pinned ? "UNLOCK MEM" : "LOCK IN MEM";
+  muteBtn.textContent = node.muted ? "RESTORE NODE" : "PURGE NODE";
 }
 
 function updateActiveTray(): void {
   const firing = memoryNodes.filter((n) => !n.muted && (n.active || n.pinned));
-  activeCount.textContent = `${firing.length} firing`;
+  activeCount.textContent = `${firing.length} FIRING`;
   activeChips.innerHTML = "";
 
   if (!firing.length) {
-    activeChips.innerHTML = `<span style="color:var(--muted); font-size:0.74rem;">Ask a question (or pin a node) to populate active memory.</span>`;
+    activeChips.innerHTML = `<span class="empty-hint">NO NEURONS TARGETED. FIRE A QUERY.</span>`;
     return;
   }
 
@@ -244,7 +332,7 @@ function updateFuelGauge(): void {
   const histTok = chatHistory.reduce((sum, m) => sum + Math.ceil(m.content.length / 4), 0);
   const total = SYSTEM_TOKENS + pinTok + ragTok + histTok;
 
- gaugeLabel.textContent = `${total.toLocaleString()} / ${maxCtx.toLocaleString()}`;
+  gaugeLabel.textContent = `${total.toLocaleString()} / ${maxCtx.toLocaleString()}`;
   segSys.style.width = `${Math.min(100, (SYSTEM_TOKENS / maxCtx) * 100)}%`;
   segPin.style.width = `${Math.min(100, (pinTok / maxCtx) * 100)}%`;
   segRag.style.width = `${Math.min(100, (ragTok / maxCtx) * 100)}%`;
@@ -286,7 +374,7 @@ function rebuildGraph(reheat = false): void {
 
 async function ingestItems(items: IngestItem[]): Promise<void> {
   const model = embedModelInput.value.trim();
-  hudStatus.textContent = `Embedding ${items.length} items with ${model}...`;
+  hudStatus.textContent = `> EMBEDDING ${items.length} ITEMS WITH ${model.toUpperCase()}...`;
   let added = 0;
 
   for (const item of items) {
@@ -299,7 +387,7 @@ async function ingestItems(items: IngestItem[]): Promise<void> {
     for (let i = 0; i < chunks.length; i++) {
       const text = chunks[i];
       const label = chunks.length > 1 ? `${item.path} [${i + 1}/${chunks.length}]` : item.path;
-      hudStatus.textContent = `Embedding neuron ${added + 1}: ${label}...`;
+      hudStatus.textContent = `> SPAWNING NEURON ${added + 1}: ${label}...`;
 
       try {
         const embedding = await embedText(model, `File: ${item.path}\n\n${text}`);
@@ -321,14 +409,14 @@ async function ingestItems(items: IngestItem[]): Promise<void> {
         added++;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        hudStatus.textContent = `Error: ${msg}`;
+        hudStatus.textContent = `> ERROR: ${msg}`;
         return;
       }
     }
   }
 
   rebuildGraph(true);
-  hudStatus.textContent = `${memoryNodes.length} neurons active. Drag to orbit, scroll to zoom, click any sphere to inspect.`;
+  hudStatus.textContent = `> ${memoryNodes.length} NEURONS ONLINE. CLICK ANY NODE TO INSPECT OR LOCK.`;
   setTimeout(() => graph.zoomToFit(600, 60), 400);
 }
 
@@ -350,7 +438,7 @@ async function handleFileSelect(fileList: FileList | null): Promise<void> {
   }
 
   if (!items.length) {
-    hudStatus.textContent = "No readable text/code files found in selection.";
+    hudStatus.textContent = "> NO READABLE TEXT/CODE FILES FOUND IN SELECTION.";
     return;
   }
 
@@ -381,7 +469,7 @@ async function askBrain(): Promise<void> {
   const activeContext: MemoryNode[] = [];
 
   if (memoryNodes.length > 0) {
-    hudStatus.textContent = "Scanning neural graph for relevant context...";
+    hudStatus.textContent = "> SCANNING NEURAL MATRIX FOR TARGETS...";
     try {
       const qVec = await embedText(embedModelInput.value.trim(), prompt);
       const topK = Number(topKSlider.value);
@@ -415,7 +503,7 @@ async function askBrain(): Promise<void> {
       rebuildGraph(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      hudStatus.textContent = `Embedding error: ${msg}`;
+      hudStatus.textContent = `> EMBED ERROR: ${msg}`;
     }
   }
 
@@ -433,10 +521,10 @@ async function askBrain(): Promise<void> {
     { role: "user", content: prompt },
   ];
 
-  const aiBubble = appendMessage("ai", "Thinking...");
+  const aiBubble = appendMessage("ai", "COMPUTING...");
   abortController = new AbortController();
   let lastReply = "";
-  hudStatus.textContent = `Streaming from ${chatModelInput.value} (${activeContext.length} neurons firing)...`;
+  hudStatus.textContent = `> STREAMING ${chatModelInput.value.toUpperCase()} (${activeContext.length} NEURONS FIRING)...`;
 
   try {
     const result = await streamChat({
@@ -455,14 +543,14 @@ async function askBrain(): Promise<void> {
       { role: "user", content: prompt },
       { role: "assistant", content: result.fullReply },
     );
-    hudStatus.textContent = `Done (${result.tokensPerSec} tok/s) · ${activeContext.length} neurons lit.`;
+    hudStatus.textContent = `> COMPLETE (${result.tokensPerSec} TOK/S) · ${activeContext.length} NEURONS LIT.`;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
-      aiBubble.innerHTML = formatMsgHtml(`${lastReply}\n\n[Stopped]`);
+      aiBubble.innerHTML = formatMsgHtml(`${lastReply}\n\n[ABORTED]`);
     } else {
       const msg = err instanceof Error ? err.message : String(err);
       aiBubble.innerHTML = escapeHtml(
-        `Error: ${msg}. Ensure Ollama is running with OLLAMA_ORIGINS="*".`,
+        `ERROR: ${msg}. Check that server.mjs and Ollama are running.`,
       );
     }
   } finally {
@@ -515,12 +603,12 @@ clearBrainBtn.addEventListener("click", () => {
   folderInput.value = "";
   filesInput.value = "";
   rebuildGraph(true);
-  hudStatus.textContent = "Brain cleared.";
+  hudStatus.textContent = "> MEMORY WIPED.";
 });
 
 clearChatBtn.addEventListener("click", () => {
   chatHistory = [];
-  messagesEl.innerHTML = `<div class="msg ai">Chat history cleared. Your 3D neurons remain loaded.</div>`;
+  messagesEl.innerHTML = `<div class="msg ai">COMMS LOG CLEARED. 3D NEURONS REMAIN LOADED.</div>`;
   updateFuelGauge();
 });
 

@@ -5,7 +5,7 @@ import type {
   StreamChatResult,
 } from "./types";
 
-export const OLLAMA_BASE = "http://localhost:11434";
+export const OLLAMA_BASE = "";
 
 export function cosineSimilarity(a: number[], b: number[]): number {
   let dot = 0;
@@ -41,12 +41,18 @@ export async function embedText(model: string, text: string): Promise<number[]> 
   const res = await fetch(`${OLLAMA_BASE}/api/embed`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
     body: JSON.stringify({
       model,
       input: text.slice(0, 6000),
       truncate: true,
     }),
   });
+
+  if (res.status === 401) {
+    window.dispatchEvent(new Event("lni:unauthorized"));
+    throw new Error("Session expired. Please log in again.");
+  }
 
   if (!res.ok) {
     throw new Error(`Embedding failed (HTTP ${res.status}). Run: ollama pull ${model}`);
@@ -60,6 +66,7 @@ export async function streamChat(options: StreamChatOptions): Promise<StreamChat
   const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
     signal: options.signal,
     body: JSON.stringify({
       model: options.model,
@@ -71,6 +78,11 @@ export async function streamChat(options: StreamChatOptions): Promise<StreamChat
       messages: options.messages,
     }),
   });
+
+  if (res.status === 401) {
+    window.dispatchEvent(new Event("lni:unauthorized"));
+    throw new Error("Session expired. Please log in again.");
+  }
 
   if (!res.ok || !res.body) {
     throw new Error(`Ollama returned HTTP ${res.status}`);
